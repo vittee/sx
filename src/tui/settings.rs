@@ -6,14 +6,16 @@ use ratatui::widgets::Wrap;
 /// The keep-alive values that the page steps through, in seconds. `0` is off. Any other value in
 /// `config.toml` still works, and the next step goes to the next value in the list.
 const KEEP_ALIVE_STEPS: [u32; 6] = [0, 15, 30, 60, 120, 300];
+/// The same for the time a session must last before a broken connection is asked about. `0` is never.
+const RECONNECT_STEPS: [u32; 6] = [0, 10, 30, 60, 120, 300];
 
-const ROWS: usize = 2;
+const ROWS: usize = 3;
 const WHEEL: usize = 0;
 const KEEP_ALIVE: usize = 1;
+const RECONNECT: usize = 2;
 
-/// The value after `now` in `KEEP_ALIVE_STEPS`, or the one before it. The ends wrap round.
-fn step(now: u32, forward: bool) -> u32 {
-    let steps = KEEP_ALIVE_STEPS;
+/// The value after `now` in `steps`, or the one before it. The ends wrap round.
+fn step(steps: &[u32], now: u32, forward: bool) -> u32 {
     if forward {
         steps.iter().copied().find(|s| *s > now).unwrap_or(steps[0])
     } else {
@@ -25,6 +27,7 @@ impl App {
     /// What each row shows: its name, its value, whether the value is on, and what it does.
     fn setting_rows(&self) -> [(&'static str, String, bool, &'static str); ROWS] {
         let keep = self.cfg.keep_alive;
+        let re = self.cfg.reconnect_after;
         [
             (
                 "Invert the mouse wheel",
@@ -38,6 +41,12 @@ impl App {
                 keep != 0,
                 "Seconds between the messages that keep an idle session open. A host's own keep-alive wins, and so does a ServerAliveInterval in ~/.ssh/config.",
             ),
+            (
+                "Ask to reconnect after",
+                if re == 0 { "never".to_string() } else { format!("{re} s") },
+                re != 0,
+                "When a session ends with the ssh exit code 255 after at least this many seconds, sx asks to connect again. A shorter session means that ssh could not connect. A session with a remote command is never asked.",
+            ),
         ]
     }
 
@@ -45,7 +54,8 @@ impl App {
     fn change_setting(&mut self, forward: bool) {
         match self.set_state.selected() {
             Some(WHEEL) => self.cfg.invert_scroll = !self.cfg.invert_scroll,
-            Some(KEEP_ALIVE) => self.cfg.keep_alive = step(self.cfg.keep_alive, forward),
+            Some(KEEP_ALIVE) => self.cfg.keep_alive = step(&KEEP_ALIVE_STEPS, self.cfg.keep_alive, forward),
+            Some(RECONNECT) => self.cfg.reconnect_after = step(&RECONNECT_STEPS, self.cfg.reconnect_after, forward),
             _ => return,
         }
         self.save_cfg();
@@ -111,10 +121,11 @@ mod tests {
 
     #[test]
     fn keep_alive_steps_wrap_round_and_pass_a_value_from_the_file() {
-        assert_eq!(step(0, true), 15);
-        assert_eq!(step(300, true), 0);
-        assert_eq!(step(0, false), 300);
-        assert_eq!(step(45, true), 60);
-        assert_eq!(step(45, false), 30);
+        let s = &super::KEEP_ALIVE_STEPS;
+        assert_eq!(step(s, 0, true), 15);
+        assert_eq!(step(s, 300, true), 0);
+        assert_eq!(step(s, 0, false), 300);
+        assert_eq!(step(s, 45, true), 60);
+        assert_eq!(step(s, 45, false), 30);
     }
 }

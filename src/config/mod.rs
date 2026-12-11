@@ -219,6 +219,17 @@ pub fn split_args(s: &str) -> Vec<String> {
     out
 }
 
+/// Seconds a session must last before a broken connection is told apart from a failed one.
+pub const DEFAULT_RECONNECT_AFTER: u32 = 30;
+
+fn default_reconnect_after() -> u32 {
+    DEFAULT_RECONNECT_AFTER
+}
+
+fn is_default_reconnect_after(n: &u32) -> bool {
+    *n == DEFAULT_RECONNECT_AFTER
+}
+
 fn is_zero(n: &u32) -> bool {
     *n == 0
 }
@@ -273,6 +284,10 @@ pub struct Config {
     /// its own (ssh `ServerAliveInterval`). `0` is off. A value in `~/.ssh/config` wins.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub keep_alive: u32,
+    /// A session that ends with the ssh exit code 255 after this many seconds was cut, and sx asks to
+    /// connect again. `0` never asks. A shorter session means that ssh could not connect.
+    #[serde(default = "default_reconnect_after", skip_serializing_if = "is_default_reconnect_after")]
+    pub reconnect_after: u32,
     #[serde(default = "default_profile_name")]
     pub default_profile: String,
     #[serde(default)]
@@ -324,6 +339,7 @@ impl Default for Config {
             sort_reverse: false,
             invert_scroll: false,
             keep_alive: 0,
+            reconnect_after: DEFAULT_RECONNECT_AFTER,
             default_profile: default_profile_name(),
             profiles: BTreeMap::new(),
             envs: BTreeMap::new(),

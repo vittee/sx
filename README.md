@@ -83,6 +83,21 @@ sx completions --install [bash|zsh|fish|powershell|nushell] [--yes]  # set up sh
 sx --version                                                         # print the sx version (ssh's -V shows the ssh one)
 ```
 
+When an interactive session ends with the ssh exit code 255 after at least 30 seconds, the connection broke.
+sx then asks if it should connect again.
+`Enter` or `y` connects to the same host with the same options.
+Any other answer ends the session.
+sx does not ask for a session with a remote command, or when its input is not a terminal.
+A session that ends with 255 sooner means that ssh could not connect, so sx does not ask.
+To change the 30 seconds, use `Ask to reconnect after` in the [Settings page](#settings-page), or put `reconnect_after` in `config.toml`.
+`0` means sx never asks.
+
+```toml
+# config.toml
+
+reconnect_after = 10
+```
+
 ## How it works
 
 `sx` runs `ssh` with two extra options:
@@ -257,6 +272,8 @@ Each change is saved at once.
 - `Keep-alive` is the number of seconds between the keep-alive messages.
   `Space` and `Right` go to the next value, and `Left` to the previous one.
   A value that you wrote in `config.toml` stays, and the next step goes on from it.
+- `Ask to reconnect after` is the number of seconds a session must last before sx asks to [connect again](#usage) when the connection breaks.
+  `never` turns the question off.
 
 ## Configurations
 

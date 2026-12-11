@@ -273,3 +273,32 @@ fn windows_exit_minus_one_is_the_ssh_failure_code() {
     assert_eq!(ssh_code(0), 0);
     assert_eq!(ssh_code(130), 130);
 }
+
+#[test]
+fn a_long_session_that_ends_with_255_was_dropped() {
+    use std::time::Duration;
+    let host = vec!["web1".to_string()];
+    let long = Duration::from_secs(120);
+    assert!(dropped(SshOutcome::Exited(255), long, &host, 30));
+    assert!(!dropped(SshOutcome::Exited(255), Duration::from_secs(5), &host, 30), "ssh never got in");
+    assert!(dropped(SshOutcome::Exited(255), Duration::from_secs(5), &host, 3), "a lower setting asks sooner");
+    assert!(!dropped(SshOutcome::Exited(255), long, &host, 0), "0 never asks");
+    assert!(!dropped(SshOutcome::Exited(0), long, &host, 30));
+    assert!(!dropped(SshOutcome::Exited(1), long, &host, 30));
+    assert!(!dropped(SshOutcome::Interrupted, long, &host, 30), "the user left");
+    assert!(!dropped(SshOutcome::Blocked, long, &host, 30));
+    let job = vec!["-p".to_string(), "22".to_string(), "web1".to_string(), "uptime".to_string()];
+    assert!(!dropped(SshOutcome::Exited(255), long, &job, 30), "a remote command is not tried again");
+    let with_options = vec!["-p".to_string(), "22".to_string(), "web1".to_string()];
+    assert!(dropped(SshOutcome::Exited(255), long, &with_options, 30));
+}
+
+#[test]
+fn only_yes_or_nothing_reconnects() {
+    for yes in ["", "\n", "y", "Y\n", " yes "] {
+        assert!(is_yes(yes), "{yes:?}");
+    }
+    for no in ["n", "N", "no", "x", "yep"] {
+        assert!(!is_yes(no), "{no:?}");
+    }
+}

@@ -133,7 +133,7 @@ fn run_sx() -> ExitCode {
         mark_used(&dir, &host);
     }
     // `as u8` would wrap a Windows status such as 0x100 to 0 (success).
-    ExitCode::from(u8::try_from(run_and_record(args, &host, &enforced, chosen.as_deref()).code()).unwrap_or(1))
+    ExitCode::from(u8::try_from(run_reconnecting(args, &host, &enforced, chosen.as_deref()).0.code()).unwrap_or(1))
 }
 
 /// Removes `--options NAME` (or `--options=NAME`) from anywhere in `args`, up to a `--`, and returns
@@ -388,6 +388,52 @@ pub fn run_and_record(args: Vec<String>, host: &str, enforced: &std::collections
         let _ = history::append(&dir, &entry);
     }
     outcome
+}
+
+/// Says if a session ended because the connection broke, and not because the user left or ssh never
+/// got in. ssh ends with 255 in both cases, so a session that lasted `after` seconds was working and
+/// a 255 at its end means it was cut. A session with a remote command is a job, so it is not tried again. `after` is the
+/// `reconnect_after` setting in seconds, and `0` means never.
+fn dropped(outcome: SshOutcome, lasted: std::time::Duration, args: &[String], after: u32) -> bool {
+    let has_command = host_index(args).is_some_and(|at| at + 1 < args.len());
+    after != 0 && outcome == SshOutcome::Exited(255) && lasted.as_secs() >= u64::from(after) && !has_command
+}
+
+/// True for an empty answer, `y` and `yes`.
+fn is_yes(answer: &str) -> bool {
+    matches!(answer.trim().to_ascii_lowercase().as_str(), "" | "y" | "yes")
+}
+
+/// Asks at the terminal whether to connect again. No terminal, or no answer, is a no.
+fn ask_reconnect(host: &str, lasted: std::time::Duration) -> bool {
+    use std::io::{IsTerminal, Write};
+    if !std::io::stdin().is_terminal() {
+        return false;
+    }
+    eprint!("sx: ssh ended with exit 255 after {}. Reconnect to {host}? [Y/n] ", history::format_secs(lasted.as_secs()));
+    let _ = std::io::stderr().flush();
+    let mut line = String::new();
+    std::io::stdin().read_line(&mut line).is_ok_and(|n| n > 0) && is_yes(&line)
+}
+
+/// Runs a session like [`run_and_record`], and asks to connect again when the connection broke in the
+/// middle of it. Gives the last outcome, and whether it asked, so that the caller does not ask twice.
+pub fn run_reconnecting(args: Vec<String>, host: &str, enforced: &std::collections::BTreeMap<String, config::Enforced>, chosen: Option<&str>) -> (SshOutcome, bool) {
+    let mut asked = false;
+    loop {
+        let started = std::time::Instant::now();
+        let outcome = run_and_record(args.clone(), host, enforced, chosen);
+        let lasted = started.elapsed();
+        let after = config::config_dir().and_then(|d| config::Config::load(&d).ok()).map_or(config::DEFAULT_RECONNECT_AFTER, |c| c.reconnect_after);
+        if !dropped(outcome, lasted, &args, after) {
+            return (outcome, asked);
+        }
+        asked = true;
+        if !ask_reconnect(host, lasted) {
+            return (outcome, asked);
+        }
+        log::info(format!("reconnecting to {host} ..."));
+    }
 }
 
 /// Puts what the hooks set for this connection over what the plugins set for the host. A profile or

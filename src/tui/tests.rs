@@ -488,6 +488,17 @@ fn the_settings_page_changes_the_global_options_and_saves_them() {
     assert!(saved.invert_scroll && saved.keep_alive == 15, "the page saves at once");
     key(&mut app, KeyCode::Left);
     assert_eq!(app.cfg.keep_alive, 0);
+    key(&mut app, KeyCode::Down);
+    assert!(render(&mut app).contains("Ask to reconnect after") && render(&mut app).contains("30 s"));
+    key(&mut app, KeyCode::Right);
+    assert_eq!(app.cfg.reconnect_after, 60);
+    key(&mut app, KeyCode::Left);
+    key(&mut app, KeyCode::Left);
+    key(&mut app, KeyCode::Left);
+    assert_eq!(app.cfg.reconnect_after, 0);
+    assert!(render(&mut app).contains("never"));
+    let saved = config::Config::load(t.path()).unwrap();
+    assert_eq!(saved.reconnect_after, 0, "0 is kept, it is not the default");
 }
 
 #[test]
