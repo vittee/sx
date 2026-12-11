@@ -161,6 +161,21 @@ A profile that a plugin sets for the host still wins.
 The default options have no such field: the profile of the host is their profile.
 The `Ctrl-L` list shows the profile next to each named option.
 
+The `Keep-alive` field takes a number of seconds.
+sx passes it to ssh as `ServerAliveInterval`, so ssh sends a message that often and an idle session stays open.
+`0` turns it off for that host.
+
+To set one value for all hosts, put `keep_alive` in `config.toml`:
+
+```toml
+# config.toml
+
+keep_alive = 30
+```
+
+A host's own field wins over this value.
+A `ServerAliveInterval` in `~/.ssh/config` wins too.
+
 When the terminal is tall enough, a history pane shows under the list.
 It shows the last five sessions of the selected host: when, how long, how it ended.
 

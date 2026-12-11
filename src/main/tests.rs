@@ -46,6 +46,27 @@ fn saved_options_come_after_the_typed_arguments() {
 }
 
 #[test]
+fn the_keep_alive_default_goes_before_the_host_and_gives_way() {
+    let args = |s: &str| s.split_whitespace().map(String::from).collect::<Vec<_>>();
+    let never = |_: &str| false;
+    assert_eq!(keep_alive_with(args("-p 22 web"), 30, never), args("-p 22 -o ServerAliveInterval=30 web"));
+    assert_eq!(keep_alive_with(args("web ls"), 30, never), args("-o ServerAliveInterval=30 web ls"));
+    assert_eq!(keep_alive_with(args("web"), 0, never), args("web"), "off by default");
+    assert_eq!(keep_alive_with(args("-o ServerAliveInterval=0 web"), 30, never), args("-o ServerAliveInterval=0 web"), "an option of the host wins");
+    assert_eq!(keep_alive_with(args("-oServerAliveInterval=5 web"), 30, never), args("-oServerAliveInterval=5 web"), "so does one typed without a space");
+    assert_eq!(keep_alive_with(args("web"), 30, |_| true), args("web"), "the ssh config wins");
+    assert_eq!(keep_alive_with(args("-p 22"), 30, never), args("-p 22"), "no host, nothing to add");
+}
+
+#[test]
+fn a_keep_alive_of_a_host_becomes_a_server_alive_option() {
+    let o = config::ConnOptions { keepalive: "60".to_string(), ..Default::default() };
+    assert!(o.is_set());
+    assert_eq!(o.ssh_args(), ["-o", "ServerAliveInterval=60"]);
+    assert_eq!(config::ConnOptions { keepalive: "0".to_string(), ..Default::default() }.ssh_args(), ["-o", "ServerAliveInterval=0"]);
+}
+
+#[test]
 fn options_flag_is_taken_from_any_position() {
     let take = |line: &str| {
         let mut args: Vec<String> = line.split_whitespace().map(String::from).collect();

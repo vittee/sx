@@ -13,7 +13,7 @@ mod ssh_config;
 mod tui;
 
 use std::env;
-use std::process::{Command, ExitCode};
+use std::process::{Command, ExitCode, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The help with the config directory sx uses right now, and why it picked that one.
@@ -121,7 +121,7 @@ fn run_sx() -> ExitCode {
     (args, enforced) = with_plugin_args(args);
     if dry_run {
         // The hooks of the plugins do not run: they may have effects, and a dry run changes nothing.
-        let ssh_args = prepare_args_with(args, &enforced, chosen.as_deref());
+        let ssh_args = with_keep_alive(prepare_args_with(args, &enforced, chosen.as_deref()));
         println!("ssh {}", ssh_args.iter().map(|a| format!("{a:?}")).collect::<Vec<_>>().join(" "));
         return ExitCode::SUCCESS;
     }
@@ -266,6 +266,34 @@ fn with_options(mut args: Vec<String>, o: &config::ConnOptions) -> Vec<String> {
     args
 }
 
+/// Adds `ServerAliveInterval` from `keep_alive` in `config.toml`, unless the arguments already set it
+/// (a host's options, a hook, or the user's own `-o`) or `ssh -G` shows that `~/.ssh/config` does.
+fn with_keep_alive(args: Vec<String>) -> Vec<String> {
+    let secs = config::config_dir().and_then(|d| config::Config::load(&d).ok()).map_or(0, |c| c.keep_alive);
+    keep_alive_with(args, secs, ssh_sets_keep_alive)
+}
+
+/// [`with_keep_alive`] for a given `secs`, and a way to ask whether the ssh config sets it for a host.
+fn keep_alive_with(mut args: Vec<String>, secs: u32, in_ssh_config: impl FnOnce(&str) -> bool) -> Vec<String> {
+    let Some(at) = host_index(&args) else { return args };
+    if secs == 0 || args.iter().any(|a| a.to_ascii_lowercase().contains("serveraliveinterval")) || in_ssh_config(&args[at]) {
+        return args;
+    }
+    args.splice(at..at, ["-o".to_string(), format!("ServerAliveInterval={secs}")]);
+    args
+}
+
+/// True when `ssh -G host` reports a keep-alive interval, which only the ssh config files can set.
+fn ssh_sets_keep_alive(host: &str) -> bool {
+    let Ok(out) = Command::new("ssh").arg("-G").arg(host).stdin(Stdio::null()).stderr(Stdio::null()).output() else {
+        return false;
+    };
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .find_map(|l| l.strip_prefix("serveraliveinterval "))
+        .is_some_and(|n| n.trim().parse::<u32>().is_ok_and(|n| n > 0))
+}
+
 /// How an `ssh` run ended.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SshOutcome {
@@ -329,6 +357,7 @@ pub fn run_and_record(args: Vec<String>, host: &str, enforced: &std::collections
     {
         args.splice(at..at, h.before.ssh_args.iter().cloned());
     }
+    let args = with_keep_alive(args);
     let args = args.as_slice();
     let started = std::time::Instant::now();
     let when = config::now_secs();

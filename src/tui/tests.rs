@@ -1893,12 +1893,14 @@ fn ctrl_o_edits_the_connection_options_of_a_host() {
     key(&mut app, KeyCode::Tab);
     typed(&mut app, "bastion");
     key(&mut app, KeyCode::Tab);
+    typed(&mut app, "3x0"); // the keep-alive takes digits only
+    key(&mut app, KeyCode::Tab);
     typed(&mut app, "-o ForwardAgent=yes");
     ctrl(&mut app, 's'); // save
 
     let p = &app.cfg.hosts["alpha"];
     assert_eq!((p.user.as_str(), p.port.as_str(), p.identity.as_str()), ("root", "2222", "~/.ssh/work"));
-    assert_eq!((p.jump.as_str(), p.args.as_str()), ("bastion", "-o ForwardAgent=yes"));
+    assert_eq!((p.jump.as_str(), p.keepalive.as_str(), p.args.as_str()), ("bastion", "30", "-o ForwardAgent=yes"));
     assert_eq!(Config::load(&app.dir).unwrap().hosts["alpha"], *p, "saved");
     let screen = render(&mut app);
     assert!(!screen.contains("connection options"), "form closed: {screen}");
@@ -1908,7 +1910,7 @@ fn ctrl_o_edits_the_connection_options_of_a_host() {
     assert_eq!(
         app.pending_connect,
         Some(
-            ["-l", "root", "-p", "2222", "-i", "~/.ssh/work", "-J", "bastion", "-o", "ForwardAgent=yes", "alpha"]
+            ["-l", "root", "-p", "2222", "-i", "~/.ssh/work", "-J", "bastion", "-o", "ServerAliveInterval=30", "-o", "ForwardAgent=yes", "alpha"]
                 .map(String::from)
                 .to_vec()
         )
@@ -2177,7 +2179,7 @@ fn named_options_can_pick_a_profile_and_the_picker_shows_it() {
     let (_t, mut app) = app();
     app.cfg.profiles.insert("minimal".into(), Default::default());
     ctrl(&mut app, 'o');
-    for _ in 0..5 {
+    for _ in 0..6 {
         key(&mut app, KeyCode::Tab);
     }
     typed(&mut app, "x");
