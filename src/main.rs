@@ -318,6 +318,12 @@ impl SshOutcome {
 /// Windows exit status of a process ended by Ctrl-C.
 const STATUS_CONTROL_C_EXIT: i32 = 0xC000_013Au32 as i32;
 
+/// ssh ends with `exit(-1)` when the connection breaks. Unix cuts that to 255, and Windows keeps all
+/// 32 bits, so it arrives as -1. Both mean the same.
+fn ssh_code(code: i32) -> i32 {
+    if code == -1 { 255 } else { code }
+}
+
 fn outcome_of(status: std::process::ExitStatus) -> SshOutcome {
     #[cfg(unix)]
     {
@@ -328,7 +334,7 @@ fn outcome_of(status: std::process::ExitStatus) -> SshOutcome {
     }
     match status.code() {
         Some(STATUS_CONTROL_C_EXIT) => SshOutcome::Interrupted,
-        Some(c) => SshOutcome::Exited(c),
+        Some(c) => SshOutcome::Exited(ssh_code(c)),
         None => SshOutcome::Exited(255), // killed by some other signal
     }
 }

@@ -265,3 +265,11 @@ fn the_host_is_the_first_word_that_is_not_an_option_or_a_value() {
     assert_eq!(at(&["-v"]), None);
     assert_eq!(at(&[]), None);
 }
+
+#[test]
+fn windows_exit_minus_one_is_the_ssh_failure_code() {
+    assert_eq!(ssh_code(-1), 255);
+    assert_eq!(ssh_code(255), 255);
+    assert_eq!(ssh_code(0), 0);
+    assert_eq!(ssh_code(130), 130);
+}
