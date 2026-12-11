@@ -461,7 +461,7 @@ fn the_settings_tab_is_at_the_far_right_of_the_bar() {
     let (_t, mut app) = app();
     let screen = render(&mut app);
     let bar = screen.lines().nth(1).unwrap();
-    assert!(bar.trim_end().trim_end_matches('│').trim_end().ends_with("Settings"), "{bar}");
+    assert!(bar.trim_end().trim_end_matches('│').trim_end().ends_with("⚙"), "{bar}");
     let r = app.hits.tabs[5];
     assert_eq!(r.x + r.width, 109, "the last tab ends at the border");
     click(&mut app, r.x + 1, r.y);

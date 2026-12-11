@@ -28,8 +28,8 @@ use crate::payload;
 use crate::prompt;
 use crate::ssh_config::{HostEntry, Source};
 
-/// The last tab is drawn at the far right of the bar.
-const TAB_TITLES: [&str; 6] = ["Hosts", "Snippets", "Profiles", "Envs", "Plugins", "Settings"];
+/// The last tab is the Settings page, a gear. It is drawn at the far right of the bar.
+const TAB_TITLES: [&str; 6] = ["Hosts", "Snippets", "Profiles", "Envs", "Plugins", "⚙"];
 const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 
 /// The text boxes that a mouse drag can select in.
@@ -787,11 +787,12 @@ impl App {
             self.hits.tabs.push(Rect::new(x, inner.y, w, 1));
             x += w + 1;
         }
-        let w = last.len() as u16 + 2;
+        // The gear has no space in front of it, only one behind it.
+        let w = Line::from(*last).width() as u16 + 1;
         let far = Rect::new(inner.x + inner.width.saturating_sub(w), inner.y, w.min(inner.width), 1);
         let at = left.len();
         let style = if self.tab.index() == at { highlight } else { hover(at) };
-        f.render_widget(Paragraph::new(format!(" {last} ")).style(style), far);
+        f.render_widget(Paragraph::new(format!("{last} ")).style(style), far);
         self.hits.tabs.push(far);
     }
 

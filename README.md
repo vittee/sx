@@ -250,7 +250,7 @@ The Plugins page lists the plugins in the order they run.
 ### Settings page
 
 The Settings page holds the options that are for all hosts.
-The tab is at the far right of the tab bar.
+The tab is a gear at the far right of the tab bar.
 Each change is saved at once.
 
 - `Invert the mouse wheel` reverses the wheel in the TUI.
