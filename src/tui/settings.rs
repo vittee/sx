@@ -9,6 +9,12 @@ const KEEP_ALIVE_STEPS: [u32; 6] = [0, 15, 30, 60, 120, 300];
 /// The same for the time a session must last before a broken connection is asked about. `0` is never.
 const RECONNECT_STEPS: [u32; 6] = [0, 10, 30, 60, 120, 300];
 
+/// Width of the name column.
+const NAME_WIDTH: usize = 25;
+
+/// Width of a value, so that the units line up: `  0 s`, ` 60 s`, `120 s`, `never`.
+const VALUE_WIDTH: usize = 5;
+
 const ROWS: usize = 3;
 const WHEEL: usize = 0;
 const KEEP_ALIVE: usize = 1;
@@ -91,26 +97,40 @@ impl App {
         }
     }
 
+    /// Drawn like the Envs form: the name of the selected row is bold and cyan, a yes or no option is
+    /// a `[x]` box, and a number shows its value.
     pub(super) fn draw_settings(&mut self, f: &mut Frame, area: Rect) {
         let dim = Style::new().add_modifier(Modifier::DIM);
-        let block = Block::bordered().title(" Settings for all hosts ");
+        let block = Block::bordered().title(" Settings for all hosts ").border_style(Style::new().fg(Color::Cyan));
         let inner = block.inner(area);
         f.render_widget(block, area);
         let [list_a, help_a] = Layout::vertical([Constraint::Length(ROWS as u16), Constraint::Min(0)]).areas(inner);
         self.hits.set_list = list_a;
-        let rows = self.setting_rows();
-        let items: Vec<ListItem> = rows
+        let selected = self.set_state.selected();
+        let lines: Vec<Line> = self
+            .setting_rows()
             .iter()
-            .map(|(name, value, on, _)| {
-                let color = if *on { Style::new().fg(Color::Green) } else { dim };
-                ListItem::new(Line::from(vec![Span::raw(format!(" {name:<26}")), Span::styled(value.clone(), color)]))
+            .enumerate()
+            .map(|(i, (name, value, on, _))| {
+                let at = selected == Some(i);
+                let key = Span::styled(
+                    format!(" {name:<w$}", w = NAME_WIDTH),
+                    if at { Style::new().fg(Color::Cyan).add_modifier(Modifier::BOLD) } else { dim },
+                );
+                let mark = Style::new().fg(if *on { Color::Green } else { Color::DarkGray });
+                let mark = if at { mark.add_modifier(Modifier::REVERSED) } else { mark };
+                let value = if i == WHEEL { (if *on { "[x]" } else { "[ ]" }).to_string() } else { value.clone() };
+                let value = format!(" {value:>VALUE_WIDTH$} ");
+                Line::from(vec![key, Span::styled(value, mark)])
             })
             .collect();
-        let list = List::new(items).highlight_style(Style::new().add_modifier(Modifier::REVERSED));
-        f.render_stateful_widget(list, list_a, &mut self.set_state);
-        if let Some(i) = self.set_state.selected() {
-            let text = vec![Line::raw(""), Line::styled(format!(" {}", rows[i].3), dim)];
-            f.render_widget(Paragraph::new(text).wrap(Wrap { trim: false }), help_a);
+        f.render_widget(Paragraph::new(lines), list_a);
+        if let Some(i) = selected {
+            // The text sits in a box one column in from the left, so a wrapped line starts under the first.
+            let [rule_a, text_a] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(help_a);
+            f.render_widget(Paragraph::new(Line::styled("─".repeat(inner.width as usize), dim)), rule_a);
+            let text_a = Rect { x: text_a.x + 1, width: text_a.width.saturating_sub(1), ..text_a };
+            f.render_widget(Paragraph::new(Line::styled(self.setting_rows()[i].3, dim)).wrap(Wrap { trim: false }), text_a);
         }
     }
 }
