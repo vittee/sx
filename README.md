@@ -103,6 +103,7 @@ so do not put secrets in snippets.
 - [Profiles page](#profiles-page)
 - [Envs page](#envs-page)
 - [Plugins page](#plugins-page)
+- [Settings page](#settings-page)
 
 ### Navigation
 
@@ -112,7 +113,8 @@ While `sx` captures the mouse, the terminal cannot select text.
 `F2` toggles mouse capture.
 Most terminals also select text while you hold `Shift`.
 
-If the wheel or trackpad scrolls the wrong way, set `invert_scroll`:
+If the wheel or trackpad scrolls the wrong way, turn on `Invert the mouse wheel` in the [Settings page](#settings-page).
+You can also set `invert_scroll` in `config.toml`:
 
 ```toml
 # config.toml
@@ -165,7 +167,7 @@ The `Keep-alive` field takes a number of seconds.
 sx passes it to ssh as `ServerAliveInterval`, so ssh sends a message that often and an idle session stays open.
 `0` turns it off for that host.
 
-To set one value for all hosts, put `keep_alive` in `config.toml`:
+To set one value for all hosts, use `Keep-alive` in the [Settings page](#settings-page), or put `keep_alive` in `config.toml`:
 
 ```toml
 # config.toml
@@ -239,6 +241,17 @@ The Plugins page lists the plugins in the order they run.
 >
 > When the TUI starts, sx asks the plugins for their hosts and content in the background.
 > A slow plugin makes the page wait.
+
+### Settings page
+
+The Settings page holds the options that are for all hosts.
+The tab is at the far right of the tab bar.
+Each change is saved at once.
+
+- `Invert the mouse wheel` reverses the wheel in the TUI.
+- `Keep-alive` is the number of seconds between the keep-alive messages.
+  `Space` and `Right` go to the next value, and `Left` to the previous one.
+  A value that you wrote in `config.toml` stays, and the next step goes on from it.
 
 ## Configurations
 

@@ -449,9 +449,45 @@ fn tab_key_cycles_tabs() {
     key(&mut app, KeyCode::Tab);
     assert_eq!(app.tab, Tab::Plugins);
     key(&mut app, KeyCode::Tab);
+    assert_eq!(app.tab, Tab::Settings);
+    key(&mut app, KeyCode::Tab);
     assert_eq!(app.tab, Tab::Hosts);
     key(&mut app, KeyCode::BackTab);
-    assert_eq!(app.tab, Tab::Plugins);
+    assert_eq!(app.tab, Tab::Settings);
+}
+
+#[test]
+fn the_settings_tab_is_at_the_far_right_of_the_bar() {
+    let (_t, mut app) = app();
+    let screen = render(&mut app);
+    let bar = screen.lines().nth(1).unwrap();
+    assert!(bar.trim_end().trim_end_matches('│').trim_end().ends_with("Settings"), "{bar}");
+    let r = app.hits.tabs[5];
+    assert_eq!(r.x + r.width, 109, "the last tab ends at the border");
+    click(&mut app, r.x + 1, r.y);
+    assert_eq!(app.tab, Tab::Settings);
+}
+
+#[test]
+fn the_settings_page_changes_the_global_options_and_saves_them() {
+    let (t, mut app) = app();
+    app.switch_tab(Tab::Settings);
+    let screen = render(&mut app);
+    assert!(screen.contains("Invert the mouse wheel") && screen.contains("Keep-alive"), "{screen}");
+    assert!(!app.cfg.invert_scroll && app.cfg.keep_alive == 0);
+    key(&mut app, KeyCode::Char(' '));
+    assert!(app.cfg.invert_scroll, "Space turns the wheel setting on");
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Right);
+    key(&mut app, KeyCode::Right);
+    assert_eq!(app.cfg.keep_alive, 30);
+    key(&mut app, KeyCode::Left);
+    assert_eq!(app.cfg.keep_alive, 15);
+    assert!(render(&mut app).contains("15 s"));
+    let saved = config::Config::load(t.path()).unwrap();
+    assert!(saved.invert_scroll && saved.keep_alive == 15, "the page saves at once");
+    key(&mut app, KeyCode::Left);
+    assert_eq!(app.cfg.keep_alive, 0);
 }
 
 #[test]
@@ -3774,7 +3810,7 @@ fn the_plugins_tab_fits_the_tab_bar_and_a_click_on_it_opens_it() {
     let (_t, mut app) = app();
     let screen = render(&mut app);
     assert!(screen.contains("Plugins"), "{screen}");
-    let r = *app.hits.tabs.last().unwrap();
+    let r = app.hits.tabs[4];
     click(&mut app, r.x + 1, r.y);
     assert_eq!(app.tab, Tab::Plugins);
 }

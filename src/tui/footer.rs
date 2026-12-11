@@ -113,6 +113,7 @@ impl App {
                 ("Tab", "next"),
                 ("Esc", "quit"),
             ],
+            (_, Tab::Settings) => &[("↑/↓", "choose"), ("Space", "change"), ("←/→", "step"), ("Tab", "next"), ("Esc", "quit")],
             (_, Tab::Snippets) if self.editor_focus => &[("Ctrl-S", "save"), ("Esc", "done")],
             (_, Tab::Snippets) => {
                 &[("↑/↓", "choose"), ("Enter", "edit"), ("^N", "new"), ("^Y", "copy"), ("^D", "delete"), ("Tab", "next"), ("Esc", "quit")]
