@@ -144,6 +144,8 @@ enum Pending {
     Profile(String),
     Env(String),
     Plugin(String),
+    /// Holds the alias of a host that only the history knows.
+    Host(String),
     /// Holds the name of the plugin that the user is asked to turn on. The review is in `plug_asking`.
     Enable(String),
     /// Holds the ssh arguments of the connection to make.
@@ -625,6 +627,7 @@ impl App {
             Pending::Profile(n) => self.delete_profile(&n),
             Pending::Env(n) => self.delete_env(&n),
             Pending::Plugin(n) => self.remove_plugin(&n),
+            Pending::Host(n) => self.delete_host(&n),
             Pending::Enable(n) => self.approve_plugin(&n),
             Pending::Connect(args) => self.pending_connect = Some(args),
             Pending::Unsaved(_) => {}

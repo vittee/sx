@@ -4008,3 +4008,58 @@ fn ctrl_c_closes_a_popup_and_does_not_quit() {
     ctrl(&mut app, 'c');
     assert!(app.quit, "with nothing open, Ctrl-C quits");
 }
+
+/// An app with the hosts of `app()` and a host that only the history knows, selected by name.
+fn app_with_a_history_host() -> (tempfile::TempDir, App) {
+    let (t, mut app) = app();
+    let mut hosts = app.hosts.clone();
+    hosts.push(HostEntry::new("typo-host", Source::History));
+    app.cfg.hosts.entry("typo-host".into()).or_default().favorite = true;
+    app.cfg.hosts.entry("alpha".into()).or_default().favorite = true;
+    app.cfg.save(&app.dir).unwrap();
+    crate::history::append(&app.dir, &crate::history::Entry { when: 1, host: "typo-host".into(), secs: 1, outcome: "failed".into() }).unwrap();
+    app.set_hosts(hosts);
+    typed(&mut app, "typo-host");
+    assert_eq!(app.history_host().as_deref(), Some("typo-host"), "an exact name selects the host");
+    (t, app)
+}
+
+#[test]
+fn ctrl_d_deletes_a_history_host_after_a_question() {
+    let (t, mut app) = app_with_a_history_host();
+    ctrl(&mut app, 'd');
+    assert!(matches!(app.mode, Mode::Confirm(Pending::Host(_))));
+    assert!(squash(&render(&mut app)).contains("Delete host typo-host from the history"));
+    key(&mut app, KeyCode::Char('n'));
+    assert!(app.hosts.iter().any(|h| h.alias == "typo-host"), "any other key keeps it");
+    ctrl(&mut app, 'd');
+    key(&mut app, KeyCode::Char('y'));
+    assert!(!app.hosts.iter().any(|h| h.alias == "typo-host"));
+    assert!(app.hosts.iter().any(|h| h.alias == "alpha"));
+    let saved = config::Config::load(t.path()).unwrap();
+    assert!(!saved.hosts.contains_key("typo-host"), "the config forgets it");
+    assert!(saved.hosts["alpha"].favorite, "the other hosts keep their options");
+    assert_eq!(crate::history::count_for_host(t.path(), "typo-host"), 0, "its sessions go too");
+}
+
+#[test]
+fn ctrl_d_leaves_a_host_from_the_ssh_files_alone() {
+    let (_t, mut app) = app();
+    typed(&mut app, "alpha");
+    assert_eq!(app.selected_host().map(|i| app.hosts[i].alias.as_str()), Some("alpha"));
+    ctrl(&mut app, 'd');
+    assert!(matches!(app.mode, Mode::Normal), "no question for a host that sx cannot delete");
+    assert!(squash(&render(&mut app)).contains("only a host from the history can be deleted"));
+    assert!(app.hosts.iter().any(|h| h.alias == "alpha"));
+}
+
+#[test]
+fn the_delete_hint_shows_only_for_a_history_host() {
+    let (_t, mut app) = app_with_a_history_host();
+    let screen = squash(&render(&mut app));
+    assert!(screen.contains("^D del") && !screen.contains("Tab next"), "{screen}");
+    assert!(bold_at(&mut app, "^D"));
+    app.set_filter("alpha");
+    let screen = squash(&render(&mut app));
+    assert!(screen.contains("Tab next") && !screen.contains("^D del"), "a host from the ssh files cannot be deleted");
+}

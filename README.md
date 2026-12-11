@@ -152,6 +152,11 @@ You can also type a host that is not in the list, and connect to it directly.
 - `Ctrl-L` picks one of the host's named options and connects with them.
 - `Ctrl-S` cycles the sort column.
 - `Ctrl-R` reverses the sort order.
+- `Ctrl-D` deletes the selected host after a question.
+  It works for a host that only the history knows, such as one you typed with a mistake.
+  It removes the options and the favorite that you saved for the host, and its sessions from `history.tsv`.
+  The key hint shows only for such a host.
+  A host from `~/.ssh/config`, `~/.ssh/known_hosts` or a plugin stays in the list.
 
 ![The connection options form, with the jump host picker open](demo/screens/options.png)
 
