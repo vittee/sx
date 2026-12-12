@@ -37,6 +37,9 @@ Use `cargo check`, clippy and test, or build with `--target-dir` somewhere else.
 
 - ssh keeps the first value of an option. Options sx adds for a host go after what the user typed, so the user's win.
 - Saved connection options live in sx's `config.toml`, never in `~/.ssh/config`.
+- A `config.toml` that cannot be parsed must not pass for an empty one where it decides a safety question
+  (the environments that ask first, as in `src/broadcast`). Stop with an error.
+- Write files that hold state (`config.toml`, `history.tsv`) through `config::write_atomic`, not `fs::write`.
 - `run_reconnecting` in `src/main.rs` runs every session, from the CLI and from the TUI. It asks to connect again after an exit 255
   that came after `reconnect_after` seconds. Read an ssh exit code through `ssh_code`: Windows gives -1 where Unix gives 255.
 - Every text box uses `Editor`, so all of them edit the same way. Do not edit a `String` with push and pop.

@@ -131,6 +131,7 @@ If a host is in an environment that asks before connecting, sx asks one question
 It asks the same when a command in the line matches a guarded command of an environment.
 sx checks one command at a time, so it splits the line at `;`, `|`, `&` and a new line.
 It does not ask when its input is not a terminal.
+If `config.toml` cannot be read, sx stops, because it cannot know which hosts ask first.
 
 ## How it works
 
