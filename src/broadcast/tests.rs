@@ -76,6 +76,24 @@ fn a_command_line_splits_into_commands() {
 }
 
 #[test]
+fn the_pool_gives_results_in_host_order_and_runs_at_most_jobs_at_a_time() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let hosts: Vec<String> = (0..9).map(|n| format!("h{n}")).collect();
+    let (now, most) = (AtomicUsize::new(0), AtomicUsize::new(0));
+    let results = run_all(3, &hosts, |h| {
+        let running = now.fetch_add(1, Ordering::SeqCst) + 1;
+        most.fetch_max(running, Ordering::SeqCst);
+        std::thread::sleep(std::time::Duration::from_millis(15));
+        now.fetch_sub(1, Ordering::SeqCst);
+        SshOutcome::Exited(h[1..].parse().unwrap())
+    });
+    let want: Vec<Option<SshOutcome>> = (0..9).map(|n| Some(SshOutcome::Exited(n))).collect();
+    assert_eq!(results, want);
+    assert!(most.load(Ordering::SeqCst) <= 3, "never more than --jobs at once");
+    assert!(run_all(4, &[], |_| SshOutcome::Exited(0)).is_empty());
+}
+
+#[test]
 fn escape_codes_in_output_are_not_passed_on() {
     assert_eq!(plain("a\u{1b}[31mred\u{7}\tx"), "a\u{fffd}[31mred\u{fffd}\tx");
     assert_eq!(plain("plain text"), "plain text");

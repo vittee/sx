@@ -1,7 +1,7 @@
 //! `sx --on <hosts> [--jobs <n>] [ssh args] -- <command>`: runs one command on many hosts at the
 //! same time. Each line of output starts with the name of its host.
 
-use std::io::{BufRead, BufReader, IsTerminal, Write};
+use std::io::{BufRead, BufReader, IsTerminal, Read, Write};
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -128,6 +128,18 @@ fn say(host: &str, width: usize, line: &str, stderr: bool) {
     let _ = if stderr { writeln!(std::io::stderr().lock(), "{line}") } else { writeln!(std::io::stdout().lock(), "{line}") };
 }
 
+/// Prints each line of `pipe` with its host in front, until the pipe ends. Bytes that are not text
+/// are shown as a replacement character.
+fn pump(pipe: impl Read, host: &str, width: usize, to_stderr: bool) {
+    let mut reader = BufReader::new(pipe);
+    let mut buf = Vec::new();
+    while reader.read_until(b'\n', &mut buf).is_ok_and(|n| n > 0) {
+        let text = String::from_utf8_lossy(&buf);
+        say(host, width, text.trim_end_matches(['\n', '\r']), to_stderr);
+        buf.clear();
+    }
+}
+
 /// Runs ssh with no input and no terminal, and prints each line it writes. A password cannot be
 /// typed for a group, so ssh must not ask: `BatchMode` makes it fail instead.
 fn capture(args: &[String], host: &str, width: usize) -> SshOutcome {
@@ -146,18 +158,11 @@ fn capture(args: &[String], host: &str, width: usize) -> SshOutcome {
     let out = child.stdout.take();
     let err = child.stderr.take();
     std::thread::scope(|s| {
-        for (pipe, to_stderr) in [(out.map(|p| Box::new(p) as Box<dyn std::io::Read + Send>), false), (err.map(|p| Box::new(p) as Box<dyn std::io::Read + Send>), true)] {
-            if let Some(pipe) = pipe {
-                s.spawn(move || {
-                    let mut reader = BufReader::new(pipe);
-                    let mut buf = Vec::new();
-                    while reader.read_until(b'\n', &mut buf).is_ok_and(|n| n > 0) {
-                        let text = String::from_utf8_lossy(&buf);
-                        say(host, width, text.trim_end_matches(['\n', '\r']), to_stderr);
-                        buf.clear();
-                    }
-                });
-            }
+        if let Some(pipe) = out {
+            s.spawn(move || pump(pipe, host, width, false));
+        }
+        if let Some(pipe) = err {
+            s.spawn(move || pump(pipe, host, width, true));
         }
     });
     match child.wait() {
@@ -184,19 +189,18 @@ fn run_host(plan: &Plan, host: &str, width: usize) -> SshOutcome {
     crate::run_and_record_with(args, host, &enforced, None, |a| capture(a, host, width))
 }
 
-/// Runs the plan on every host, `plan.jobs` at a time. The results are in the order of `hosts`. A
-/// host that has no result did not run, for instance because its worker panicked.
-fn run_all(plan: &Plan, hosts: &[String]) -> Vec<Option<SshOutcome>> {
-    let width = hosts.iter().map(|h| h.chars().count()).max().unwrap_or(0);
+/// Runs `run` on every host, `jobs` at a time. The results are in the order of `hosts`. A host that
+/// has no result did not run, for instance because its worker panicked.
+fn run_all(jobs: usize, hosts: &[String], run: impl Fn(&str) -> SshOutcome + Sync) -> Vec<Option<SshOutcome>> {
     let next = AtomicUsize::new(0);
     let results = Mutex::new(vec![None; hosts.len()]);
     std::thread::scope(|s| {
-        for _ in 0..plan.jobs.min(hosts.len()) {
+        for _ in 0..jobs.min(hosts.len()) {
             s.spawn(|| {
                 loop {
                     let at = next.fetch_add(1, Ordering::SeqCst);
                     let Some(host) = hosts.get(at) else { break };
-                    let outcome = run_host(plan, host, width);
+                    let outcome = run(host);
                     results.lock().unwrap_or_else(|e| e.into_inner())[at] = Some(outcome);
                 }
             });
@@ -261,7 +265,8 @@ pub fn run(args: &[String]) -> ExitCode {
         eprintln!("sx: cancelled");
         return ExitCode::FAILURE;
     }
-    let results = run_all(&plan, &hosts);
+    let width = hosts.iter().map(|h| h.chars().count()).max().unwrap_or(0);
+    let results = run_all(plan.jobs, &hosts, |host| run_host(&plan, host, width));
     let failed = failures(&hosts, &results);
     if failed.is_empty() {
         log::ok_out(format!("ran on {} hosts, all ended with 0", hosts.len()));

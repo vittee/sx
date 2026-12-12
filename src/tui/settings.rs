@@ -29,30 +29,40 @@ fn step(steps: &[u32], now: u32, forward: bool) -> u32 {
     }
 }
 
+/// A row of the page.
+struct Row {
+    name: &'static str,
+    /// The value as text.
+    value: String,
+    /// Whether the value is on, which shows it in green.
+    on: bool,
+    /// What the option does, shown under the rows while the row is selected.
+    help: &'static str,
+}
+
 impl App {
-    /// What each row shows: its name, its value, whether the value is on, and what it does.
-    fn setting_rows(&self) -> [(&'static str, String, bool, &'static str); ROWS] {
+    fn setting_rows(&self) -> [Row; ROWS] {
         let keep = self.cfg.keep_alive;
         let re = self.cfg.reconnect_after;
         [
-            (
-                "Invert the mouse wheel",
-                if self.cfg.invert_scroll { "on" } else { "off" }.to_string(),
-                self.cfg.invert_scroll,
-                "Turn it on when the wheel or the trackpad scrolls the wrong way.",
-            ),
-            (
-                "Keep-alive",
-                if keep == 0 { "off".to_string() } else { format!("{keep} s") },
-                keep != 0,
-                "Seconds between the messages that keep an idle session open. A host's own keep-alive wins, and so does a ServerAliveInterval in ~/.ssh/config.",
-            ),
-            (
-                "Ask to reconnect after",
-                if re == 0 { "never".to_string() } else { format!("{re} s") },
-                re != 0,
-                "When a session ends with the ssh exit code 255 after at least this many seconds, sx asks to connect again. A shorter session means that ssh could not connect. A session with a remote command is never asked.",
-            ),
+            Row {
+                name: "Invert the mouse wheel",
+                value: if self.cfg.invert_scroll { "on" } else { "off" }.to_string(),
+                on: self.cfg.invert_scroll,
+                help: "Turn it on when the wheel or the trackpad scrolls the wrong way.",
+            },
+            Row {
+                name: "Keep-alive",
+                value: if keep == 0 { "off".to_string() } else { format!("{keep} s") },
+                on: keep != 0,
+                help: "Seconds between the messages that keep an idle session open. A host's own keep-alive wins, and so does a ServerAliveInterval in ~/.ssh/config.",
+            },
+            Row {
+                name: "Ask to reconnect after",
+                value: if re == 0 { "never".to_string() } else { format!("{re} s") },
+                on: re != 0,
+                help: "When a session ends with the ssh exit code 255 after at least this many seconds, sx asks to connect again. A shorter session means that ssh could not connect. A session with a remote command is never asked.",
+            },
         ]
     }
 
@@ -107,19 +117,19 @@ impl App {
         let [list_a, help_a] = Layout::vertical([Constraint::Length(ROWS as u16), Constraint::Min(0)]).areas(inner);
         self.hits.set_list = list_a;
         let selected = self.set_state.selected();
-        let lines: Vec<Line> = self
-            .setting_rows()
+        let rows = self.setting_rows();
+        let lines: Vec<Line> = rows
             .iter()
             .enumerate()
-            .map(|(i, (name, value, on, _))| {
+            .map(|(i, row)| {
                 let at = selected == Some(i);
                 let key = Span::styled(
-                    format!(" {name:<w$}", w = NAME_WIDTH),
+                    format!(" {:<w$}", row.name, w = NAME_WIDTH),
                     if at { Style::new().fg(Color::Cyan).add_modifier(Modifier::BOLD) } else { dim },
                 );
-                let mark = Style::new().fg(if *on { Color::Green } else { Color::DarkGray });
+                let mark = Style::new().fg(if row.on { Color::Green } else { Color::DarkGray });
                 let mark = if at { mark.add_modifier(Modifier::REVERSED) } else { mark };
-                let value = if i == WHEEL { (if *on { "[x]" } else { "[ ]" }).to_string() } else { value.clone() };
+                let value = if i == WHEEL { (if row.on { "[x]" } else { "[ ]" }).to_string() } else { row.value.clone() };
                 let value = format!(" {value:>VALUE_WIDTH$} ");
                 Line::from(vec![key, Span::styled(value, mark)])
             })
@@ -130,7 +140,7 @@ impl App {
             let [rule_a, text_a] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(help_a);
             f.render_widget(Paragraph::new(Line::styled("─".repeat(inner.width as usize), dim)), rule_a);
             let text_a = Rect { x: text_a.x + 1, width: text_a.width.saturating_sub(1), ..text_a };
-            f.render_widget(Paragraph::new(Line::styled(self.setting_rows()[i].3, dim)).wrap(Wrap { trim: false }), text_a);
+            f.render_widget(Paragraph::new(Line::styled(rows[i].help, dim)).wrap(Wrap { trim: false }), text_a);
         }
     }
 }

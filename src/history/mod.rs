@@ -53,7 +53,7 @@ fn trim(dir: &Path) -> io::Result<()> {
     let text = fs::read_to_string(path(dir))?;
     let lines: Vec<&str> = text.lines().collect();
     let keep = &lines[lines.len().saturating_sub(KEEP_LINES)..];
-    fs::write(path(dir), keep.join("\n") + "\n")
+    crate::config::write_atomic(&path(dir), (keep.join("\n") + "\n").as_bytes())
 }
 
 fn parse(line: &str) -> Option<Entry> {
@@ -90,7 +90,7 @@ pub fn forget_host(dir: &Path, host: &str) -> io::Result<usize> {
     if !kept.is_empty() {
         out.push('\n');
     }
-    fs::write(path(dir), out)?;
+    crate::config::write_atomic(&path(dir), out.as_bytes())?;
     Ok(gone.len())
 }
 
