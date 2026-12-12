@@ -13,6 +13,7 @@ Nothing is written on the server. The README explains the mechanism, the config 
 - `src/tui`: ratatui screens. `hostedit.rs` is the options form, `hosts.rs` the host list, `envs.rs` the Envs page, `settings.rs` the Settings page (the options in `config.toml` that are for all hosts), `tests.rs` the UI tests.
 - `src/completions`: `sx completions` scripts for five shells and `--install`. `sx __complete` is hidden and used by the scripts.
 - `src/editor`: `Editor`, the text box state: cursor, selection, undo and redo. Every text box in the TUI uses it.
+- `src/broadcast`: `sx --on`, one command on many hosts. It goes through `run_and_record_with` like a single connection, so hooks and history work.
 - `src/history`, `src/log`, `src/prompt`, `src/highlight`: smaller pieces.
 - `src/main/testutil.rs`: helpers for tests that start bash, see Conventions.
 

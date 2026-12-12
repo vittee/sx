@@ -14,6 +14,7 @@ The remote bash then starts with your prompt and aliases.
 - [What you get](#what-you-get)
 - [Install](#install)
 - [Usage](#usage)
+- [Run a command on many hosts](#run-a-command-on-many-hosts)
 - [How it works](#how-it-works)
 - [TUI](#tui)
 - [Configurations](#configurations)
@@ -76,6 +77,7 @@ sx                                                                   # open the 
 sx [ssh args] <host>                                                 # like ssh, with your rc injected
 sx <host> --options <name>                                           # use the options named <name>, saved for the host (Ctrl-O in the TUI)
 sx --dry-run [ssh args] <host>                                       # print the ssh command, do not run it
+sx --on <hosts> [--jobs <n>] [ssh args] -- <command>                 # run a command on many hosts at the same time
 sx init [--presets]                                                  # create the snippet presets and the default profile, --presets adds the missing presets (off) and updates the older ones
 sx plugin <list|add|enable|disable|remove|status|refresh|move|init> ...  # manage the plugins, see Plugins
 sx completions <bash|zsh|fish|powershell|nushell>                    # print a completion script
@@ -97,6 +99,37 @@ To change the 30 seconds, use `Ask to reconnect after` in the [Settings page](#s
 
 reconnect_after = 10
 ```
+
+## Run a command on many hosts
+
+`sx --on` runs one command on several hosts at the same time:
+
+```sh
+sx --on web1,web2,web3 -- uptime
+```
+
+`<hosts>` is a list of names separated by commas.
+`env:<name>` adds every host of that [environment](#environments).
+A host that is in two of these runs once.
+
+Each line of output starts with the name of its host.
+When all commands end, sx lists the hosts that did not end with 0.
+The exit code of sx is 0 when every host ended with 0, and 1 otherwise.
+
+- `--jobs <n>` sets how many hosts run at the same time.
+  The default is 8.
+- ssh options go before the `--`, as in `sx --on web1,web2 -p 2222 -- uptime`.
+  The command is everything after the first `--`.
+- Each host uses its own saved options and its own plugin arguments.
+  The `before_connect` hooks of the plugins run for each host, and each run goes to the history.
+- No password can be typed for a group, so ssh runs with `BatchMode`.
+  A host that needs a password ends with an error.
+- sx shows an escape code in the output as a replacement character.
+- sx opens no shell and sends no rc, because a command is not a login.
+
+If a host is in an environment that asks before connecting, sx asks one question for the whole group and names those hosts.
+It asks the same when the command matches a guarded command of an environment.
+It does not ask when its input is not a terminal.
 
 ## How it works
 

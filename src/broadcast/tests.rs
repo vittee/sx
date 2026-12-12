@@ -1,0 +1,81 @@
+use super::*;
+
+fn words(s: &str) -> Vec<String> {
+    s.split_whitespace().map(String::from).collect()
+}
+
+fn host(alias: &str) -> HostEntry {
+    HostEntry::new(alias, crate::ssh_config::Source::Config)
+}
+
+#[test]
+fn the_command_is_everything_after_the_first_double_dash() {
+    let p = parse(&words("web1,web2 -p 2222 --jobs 3 -- ls -l -- x")).unwrap();
+    assert_eq!(p.selectors, ["web1", "web2"]);
+    assert_eq!(p.jobs, 3);
+    assert_eq!(p.ssh_args, ["-p", "2222"]);
+    assert_eq!(p.command, ["ls", "-l", "--", "x"]);
+    assert_eq!(parse(&words("web1 -- uptime")).unwrap().jobs, DEFAULT_JOBS);
+    assert_eq!(parse(&words("web1 --jobs=2 -- uptime")).unwrap().jobs, 2);
+}
+
+#[test]
+fn a_plan_needs_hosts_a_command_and_a_sane_job_count() {
+    assert!(parse(&[]).is_err());
+    assert!(parse(&words("-- uptime")).is_err(), "the hosts come first");
+    assert!(parse(&words(",, -- uptime")).is_err());
+    assert!(parse(&words("web1 uptime")).unwrap_err().contains("--"), "no double dash");
+    assert!(parse(&words("web1 --")).is_err(), "no command");
+    assert!(parse(&words("web1 --jobs 0 -- uptime")).is_err());
+    assert!(parse(&words("web1 --jobs x -- uptime")).is_err());
+    assert!(parse(&words("web1 --jobs")).is_err());
+}
+
+#[test]
+fn selectors_name_hosts_by_name_and_environment_without_repeats() {
+    let mut cfg = Config::default();
+    cfg.envs.insert("prod".into(), config::Env::new("red", &[]));
+    cfg.set_env("web1", Some("prod"));
+    cfg.set_env("db1", Some("prod"));
+    let list = [host("web1"), host("web2"), host("db1")];
+    let sel = |s: &str| select(&words(s), &cfg, &list);
+    assert_eq!(sel("other").unwrap(), ["other"], "a name is taken as typed");
+    assert_eq!(sel("env:prod").unwrap(), ["web1", "db1"]);
+    assert_eq!(sel("env:PROD").unwrap(), ["web1", "db1"], "ignoring case");
+    assert_eq!(sel("web1 env:prod").unwrap(), ["web1", "db1"], "no host twice");
+    assert!(sel("env:none").unwrap_err().contains("env:none"));
+}
+
+#[test]
+fn hosts_of_a_confirming_or_guarding_environment_are_flagged() {
+    let mut cfg = Config::default();
+    let mut ask = config::Env::new("red", &[]);
+    ask.label = "PROD".into();
+    ask.features.push(config::FEATURE_CONFIRM.to_string());
+    let mut guard = config::Env::new("yellow", &[]);
+    guard.label = "STAGE".into();
+    guard.features.push(config::FEATURE_GUARD.to_string());
+    guard.guard = vec!["rm *".into()];
+    cfg.envs.insert("prod".into(), ask);
+    cfg.envs.insert("stage".into(), guard);
+    cfg.set_env("web1", Some("prod"));
+    cfg.set_env("web2", Some("stage"));
+    let hosts = words("web1 web2 web3");
+    assert_eq!(flagged(&cfg, &hosts, "uptime"), ["web1 (PROD)"]);
+    assert_eq!(flagged(&cfg, &hosts, "rm -rf /tmp/x"), ["web1 (PROD)", "web2 (STAGE)"]);
+    assert!(flagged(&cfg, &words("web3"), "rm -rf /").is_empty());
+}
+
+#[test]
+fn escape_codes_in_output_are_not_passed_on() {
+    assert_eq!(plain("a\u{1b}[31mred\u{7}\tx"), "a\u{fffd}[31mred\u{fffd}\tx");
+    assert_eq!(plain("plain text"), "plain text");
+}
+
+#[test]
+fn failures_name_the_hosts_that_did_not_end_with_zero() {
+    let hosts = words("a b c d e");
+    let results = [SshOutcome::Exited(0), SshOutcome::Exited(3), SshOutcome::Exited(255), SshOutcome::Blocked, SshOutcome::Interrupted];
+    assert_eq!(failures(&hosts, &results), ["b: exit 3", "c: could not connect", "d: refused by a plugin", "e: interrupted"]);
+    assert!(failures(&hosts[..1], &results[..1]).is_empty());
+}

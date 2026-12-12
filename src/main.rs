@@ -1,4 +1,5 @@
 mod bootstrap;
+mod broadcast;
 mod completions;
 mod config;
 mod editor;
@@ -38,6 +39,8 @@ Usage:
   sx init [--presets]                                         create the snippet presets and default profile,
                                                               --presets adds the presets that are missing, switched off, and updates the older ones
   sx --dry-run [ssh args] <host>                              print the ssh command instead of running it
+  sx --on <hosts> [--jobs <n>] [ssh args] -- <command>        run a command on many hosts at the same time,
+                                                              <hosts> are names or env:<name>, separated by commas
   sx plugin list                                              show the plugins and if they are on
   sx plugin add [--yes] [--name <name>] -- <command> [args]   start a plugin, show what it offers and save it if you agree
   sx plugin add [--yes] [--name <name>] --url <url> [--token <token>]  start a plugin that is a server at a URL, show what it offers and save it if you agree
@@ -78,6 +81,7 @@ fn run_sx() -> ExitCode {
 
     match args.first().map(String::as_str) {
         None => return tui::run(),
+        Some("--on") => return broadcast::run(&args[1..]),
         Some("init") => return init(&args[1..]),
         Some("plugin") => return plugin::cmd::run(&args[1..]),
         Some("completions") => return completions::print(&args[1..]),
@@ -347,6 +351,17 @@ fn outcome_of(status: std::process::ExitStatus) -> SshOutcome {
 /// set for hosts. The `before_connect` hooks run first, since they can set the profile, the
 /// environment and the snippets that go in the payload.
 pub fn run_and_record(args: Vec<String>, host: &str, enforced: &std::collections::BTreeMap<String, config::Enforced>, chosen: Option<&str>) -> SshOutcome {
+    run_and_record_with(args, host, enforced, chosen, run_ssh)
+}
+
+/// [`run_and_record`] with its own way to run ssh, so that a caller can capture the output.
+pub fn run_and_record_with(
+    args: Vec<String>,
+    host: &str,
+    enforced: &std::collections::BTreeMap<String, config::Enforced>,
+    chosen: Option<&str>,
+    run: impl FnOnce(&[String]) -> SshOutcome,
+) -> SshOutcome {
     let hooked = connect_hooks(host);
     let mut enforced = enforced.clone();
     if let Some(h) = &hooked {
@@ -372,7 +387,7 @@ pub fn run_and_record(args: Vec<String>, host: &str, enforced: &std::collections
     if is_injected(args) {
         log::set_title(&format!("[sx] {host}"));
     }
-    let outcome = run_ssh(args);
+    let outcome = run(args);
     if let Some(h) = &hooked {
         let ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         for line in plugin::hooks::after(&h.cfg, &h.dir, &h.target, outcome.code(), ms) {
