@@ -259,9 +259,11 @@ fn host_index(args: &[String]) -> Option<usize> {
 }
 
 /// Adds the options after the arguments the user typed, so ssh, which keeps the first value of an
-/// option, prefers what was typed. They go before a `--`, after which ssh reads a command.
+/// option, prefers what was typed. They go before a `--`, or else right after the host. ssh reads
+/// options that follow the host, and takes the first word that is not one as the command, so a
+/// remote command must stay last.
 fn with_options(mut args: Vec<String>, o: &config::ConnOptions) -> Vec<String> {
-    let at = args.iter().position(|a| a == "--").unwrap_or(args.len());
+    let at = args.iter().position(|a| a == "--").or_else(|| host_index(&args).map(|h| h + 1)).unwrap_or(args.len());
     args.splice(at..at, o.ssh_args());
     args
 }

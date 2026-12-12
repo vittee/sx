@@ -43,6 +43,7 @@ fn saved_options_come_after_the_typed_arguments() {
     let args = |s: &str| s.split_whitespace().map(String::from).collect::<Vec<_>>();
     assert_eq!(with_options(args("-p 22 web"), &o), args("-p 22 web -p 2200"));
     assert_eq!(with_options(args("web -- ls"), &o), args("web -p 2200 -- ls"));
+    assert_eq!(with_options(args("web uptime"), &o), args("web -p 2200 uptime"), "a remote command stays last");
 }
 
 #[test]
