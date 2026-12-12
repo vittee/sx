@@ -128,7 +128,8 @@ The exit code of sx is 0 when every host ended with 0, and 1 otherwise.
 - sx opens no shell and sends no rc, because a command is not a login.
 
 If a host is in an environment that asks before connecting, sx asks one question for the whole group and names those hosts.
-It asks the same when the command matches a guarded command of an environment.
+It asks the same when a command in the line matches a guarded command of an environment.
+sx checks one command at a time, so it splits the line at `;`, `|`, `&` and a new line.
 It does not ask when its input is not a terminal.
 
 ## How it works

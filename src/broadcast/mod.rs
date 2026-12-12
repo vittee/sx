@@ -80,15 +80,22 @@ fn select(selectors: &[String], cfg: &Config, hosts: &[HostEntry]) -> Result<Vec
     Ok(out)
 }
 
+/// The commands in a command line, split at `;`, `|`, `&` and a new line. The guard of an
+/// environment looks at one command at a time, so `cd /tmp && rm -rf x` holds `rm -rf x`.
+fn commands(line: &str) -> impl Iterator<Item = &str> {
+    line.split([';', '|', '&', '\n']).map(str::trim).filter(|c| !c.is_empty())
+}
+
 /// The hosts that ask a question first, each with the label of its environment: a host of an
-/// environment that confirms, or whose environment guards a command like this one.
+/// environment that confirms, or whose environment guards a command in this line.
 fn flagged(cfg: &Config, hosts: &[String], command: &str) -> Vec<String> {
     hosts
         .iter()
         .filter_map(|h| {
             let key = crate::host_key(cfg, h);
             let (name, env) = cfg.env_of(&key)?;
-            let guarded = env.guard_active() && env.guard.iter().any(|g| !g.trim().is_empty() && config::glob_match(g.trim(), command));
+            let guarded = env.guard_active()
+                && commands(command).any(|c| env.guard.iter().any(|g| !g.trim().is_empty() && config::glob_match(g.trim(), c)));
             (cfg.confirm_label(&key).is_some() || guarded).then(|| format!("{h} ({})", env.label_for(name)))
         })
         .collect()

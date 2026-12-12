@@ -64,6 +64,15 @@ fn hosts_of_a_confirming_or_guarding_environment_are_flagged() {
     assert_eq!(flagged(&cfg, &hosts, "uptime"), ["web1 (PROD)"]);
     assert_eq!(flagged(&cfg, &hosts, "rm -rf /tmp/x"), ["web1 (PROD)", "web2 (STAGE)"]);
     assert!(flagged(&cfg, &words("web3"), "rm -rf /").is_empty());
+    assert_eq!(flagged(&cfg, &words("web2"), "cd /tmp && rm -rf x"), ["web2 (STAGE)"], "one command at a time");
+    assert_eq!(flagged(&cfg, &words("web2"), "ls | wc -l; rm a"), ["web2 (STAGE)"]);
+    assert!(flagged(&cfg, &words("web2"), "echo rm -rf x").is_empty(), "the guard matches a command, not a word");
+}
+
+#[test]
+fn a_command_line_splits_into_commands() {
+    assert_eq!(commands("cd /tmp && rm -rf x; ls | wc -l\nuptime").collect::<Vec<_>>(), ["cd /tmp", "rm -rf x", "ls", "wc -l", "uptime"]);
+    assert_eq!(commands("  ").count(), 0);
 }
 
 #[test]
