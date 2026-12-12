@@ -75,7 +75,8 @@ fn escape_codes_in_output_are_not_passed_on() {
 #[test]
 fn failures_name_the_hosts_that_did_not_end_with_zero() {
     let hosts = words("a b c d e");
-    let results = [SshOutcome::Exited(0), SshOutcome::Exited(3), SshOutcome::Exited(255), SshOutcome::Blocked, SshOutcome::Interrupted];
-    assert_eq!(failures(&hosts, &results), ["b: exit 3", "c: could not connect", "d: refused by a plugin", "e: interrupted"]);
+    let results = [Some(SshOutcome::Exited(0)), Some(SshOutcome::Exited(3)), Some(SshOutcome::Exited(255)), Some(SshOutcome::Blocked), None];
+    assert_eq!(failures(&hosts, &results), ["b: exit 3", "c: could not connect", "d: refused by a plugin", "e: did not run"]);
+    assert_eq!(failures(&hosts[..1], &[Some(SshOutcome::Interrupted)]), ["a: interrupted"]);
     assert!(failures(&hosts[..1], &results[..1]).is_empty());
 }

@@ -117,11 +117,8 @@ fn say(host: &str, width: usize, line: &str, stderr: bool) {
     static OUT: Mutex<()> = Mutex::new(());
     let _guard = OUT.lock().unwrap_or_else(|e| e.into_inner());
     let line = format!("{host:<width$} | {}", plain(line));
-    if stderr {
-        eprintln!("{line}");
-    } else {
-        println!("{line}");
-    }
+    // A closed pipe (`| head`) is an error to ignore here: `println!` would panic on it.
+    let _ = if stderr { writeln!(std::io::stderr().lock(), "{line}") } else { writeln!(std::io::stdout().lock(), "{line}") };
 }
 
 /// Runs ssh with no input and no terminal, and prints each line it writes. A password cannot be
@@ -180,11 +177,12 @@ fn run_host(plan: &Plan, host: &str, width: usize) -> SshOutcome {
     crate::run_and_record_with(args, host, &enforced, None, |a| capture(a, host, width))
 }
 
-/// Runs the plan on every host, `plan.jobs` at a time. The results are in the order of `hosts`.
-fn run_all(plan: &Plan, hosts: &[String]) -> Vec<SshOutcome> {
+/// Runs the plan on every host, `plan.jobs` at a time. The results are in the order of `hosts`. A
+/// host that has no result did not run, for instance because its worker panicked.
+fn run_all(plan: &Plan, hosts: &[String]) -> Vec<Option<SshOutcome>> {
     let width = hosts.iter().map(|h| h.chars().count()).max().unwrap_or(0);
     let next = AtomicUsize::new(0);
-    let results = Mutex::new(vec![SshOutcome::Blocked; hosts.len()]);
+    let results = Mutex::new(vec![None; hosts.len()]);
     std::thread::scope(|s| {
         for _ in 0..plan.jobs.min(hosts.len()) {
             s.spawn(|| {
@@ -192,7 +190,7 @@ fn run_all(plan: &Plan, hosts: &[String]) -> Vec<SshOutcome> {
                     let at = next.fetch_add(1, Ordering::SeqCst);
                     let Some(host) = hosts.get(at) else { break };
                     let outcome = run_host(plan, host, width);
-                    results.lock().unwrap_or_else(|e| e.into_inner())[at] = outcome;
+                    results.lock().unwrap_or_else(|e| e.into_inner())[at] = Some(outcome);
                 }
             });
         }
@@ -201,16 +199,17 @@ fn run_all(plan: &Plan, hosts: &[String]) -> Vec<SshOutcome> {
 }
 
 /// The hosts that did not end with status 0, as `host: exit 3`.
-fn failures(hosts: &[String], results: &[SshOutcome]) -> Vec<String> {
+fn failures(hosts: &[String], results: &[Option<SshOutcome>]) -> Vec<String> {
     hosts
         .iter()
         .zip(results)
-        .filter(|(_, o)| **o != SshOutcome::Exited(0))
+        .filter(|(_, o)| **o != Some(SshOutcome::Exited(0)))
         .map(|(h, o)| match o {
-            SshOutcome::Interrupted => format!("{h}: interrupted"),
-            SshOutcome::Blocked => format!("{h}: refused by a plugin"),
-            SshOutcome::Exited(255) => format!("{h}: could not connect"),
-            _ => format!("{h}: exit {}", o.code()),
+            None => format!("{h}: did not run"),
+            Some(SshOutcome::Interrupted) => format!("{h}: interrupted"),
+            Some(SshOutcome::Blocked) => format!("{h}: refused by a plugin"),
+            Some(SshOutcome::Exited(255)) => format!("{h}: could not connect"),
+            Some(o) => format!("{h}: exit {}", o.code()),
         })
         .collect()
 }
@@ -227,7 +226,15 @@ pub fn run(args: &[String]) -> ExitCode {
         log::error("cannot find home directory");
         return ExitCode::FAILURE;
     };
-    let mut cfg = Config::load(&dir).unwrap_or_default();
+    // A config that cannot be read must not pass for an empty one: the environments that ask first
+    // would be gone, and the command would run on every host without a question.
+    let mut cfg = match Config::load(&dir) {
+        Ok(c) => c,
+        Err(e) => {
+            log::error(format!("cannot read the config, so sx cannot tell which hosts ask first: {e}"));
+            return ExitCode::from(2);
+        }
+    };
     let list = if plan.selectors.iter().any(|s| s.starts_with("env:")) {
         let list = crate::plugin::hosts::load_with_plugins(config::home_dir().as_deref(), &cfg, &dir);
         cfg.enforce(&list);
