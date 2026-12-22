@@ -362,7 +362,7 @@ pub fn run_and_record_with(
     chosen: Option<&str>,
     run: impl FnOnce(&[String]) -> SshOutcome,
 ) -> SshOutcome {
-    let hooked = connect_hooks(host);
+    let hooked = connect_hooks(host, &args);
     let mut enforced = enforced.clone();
     if let Some(h) = &hooked {
         for line in &h.before.warnings {
@@ -480,14 +480,20 @@ struct Hooked {
 
 /// Asks the plugins that have a `before_connect` hook, when there are any. Nothing is read when no
 /// plugin is on, so a connection with no plugins is as fast as before.
-fn connect_hooks(host: &str) -> Option<Hooked> {
+fn connect_hooks(host: &str, args: &[String]) -> Option<Hooked> {
     let dir = config::config_dir()?;
     let cfg = config::Config::load(&dir).ok()?;
     let any = |cap| !plugin::hooks::active(&cfg, cap).is_empty();
     if !any(plugin::hooks::BEFORE_CAP) && !any(plugin::hooks::AFTER_CAP) {
         return None;
     }
-    let target = plugin::hooks::target_for(&cfg, &dir, config::home_dir().as_deref(), host);
+    let mut target = plugin::hooks::target_for(&cfg, &dir, config::home_dir().as_deref(), host);
+    // The TUI and the saved options pass the user as `-l`, so it is not in `host`. A `user@host` still wins.
+    if !host.contains('@')
+        && let Some(user) = plugin::hooks::ssh_user(args)
+    {
+        target.user = Some(user);
+    }
     let before = plugin::hooks::before(&cfg, &dir, &target);
     Some(Hooked { cfg, dir, target, before })
 }

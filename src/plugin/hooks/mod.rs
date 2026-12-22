@@ -181,6 +181,24 @@ pub fn target_for(cfg: &Config, dir: &std::path::Path, home: Option<&std::path::
     }
 }
 
+/// The user that the ssh options of a connection name: `-l user` or `-o User=user`, before the host.
+/// ssh keeps the first one, so this does too.
+pub fn ssh_user(args: &[String]) -> Option<String> {
+    let option = |o: &str| o.split_once('=').filter(|(k, _)| k.eq_ignore_ascii_case("User")).map(|(_, v)| v.to_string());
+    let mut words = args[..crate::host_index(args).unwrap_or(args.len())].iter();
+    while let Some(word) = words.next() {
+        let user = match word.as_str() {
+            "-l" => words.next().cloned(),
+            "-o" => words.next().and_then(|o| option(o)),
+            w => w.strip_prefix("-l").map(String::from).or_else(|| w.strip_prefix("-o").and_then(option)),
+        };
+        if user.is_some() {
+            return user;
+        }
+    }
+    None
+}
+
 /// The plugins that are on and approved for a hook, in order.
 pub fn active(cfg: &Config, cap: &str) -> Vec<(String, PluginSpec)> {
     super::ordered(cfg).into_iter().filter(|(_, s)| s.enabled && s.caps.iter().any(|c| c == cap)).map(|(n, s)| (n.to_string(), s.clone())).collect()

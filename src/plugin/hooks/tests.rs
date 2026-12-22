@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use super::{AFTER_CAP, BEFORE_CAP, Target, Verdict, after_with, before_with, check_ssh_args, target_for};
+use super::{AFTER_CAP, BEFORE_CAP, Target, Verdict, after_with, before_with, check_ssh_args, ssh_user, target_for};
 use crate::plugin::proto::{ErrorCode, HelloReply, HookAction, Reply, Request};
 use crate::plugin::spec::PluginSpec;
 use crate::plugin::tests::mock;
@@ -223,4 +223,16 @@ fn the_target_has_what_sx_knows_about_the_host() {
     assert_eq!((t.env.as_deref(), t.port), (Some("live"), Some(2300)), "the saved options of the host win");
     let t = at(&cfg, "elsewhere");
     assert_eq!((t.host.as_str(), t.hostname, t.source), ("elsewhere", None, None));
+}
+
+#[test]
+fn the_user_of_a_connection_comes_from_the_first_ssh_option_before_the_host() {
+    let user = |args: &[&str]| ssh_user(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>());
+    assert_eq!(user(&["-l", "kladm", "web1"]).as_deref(), Some("kladm"));
+    assert_eq!(user(&["-lkladm", "web1"]).as_deref(), Some("kladm"));
+    assert_eq!(user(&["-o", "User=kladm", "web1"]).as_deref(), Some("kladm"));
+    assert_eq!(user(&["-oUser=kladm", "web1"]).as_deref(), Some("kladm"));
+    assert_eq!(user(&["-l", "first", "-l", "second", "web1"]).as_deref(), Some("first"), "ssh keeps the first");
+    assert_eq!(user(&["-p", "22", "web1"]), None);
+    assert_eq!(user(&["web1", "-l", "kladm"]), None, "after the host it belongs to the remote command");
 }
