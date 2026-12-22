@@ -639,7 +639,8 @@ ssh keeps the first value of an option, so an option that the user typed wins.
 ### What a hook sees
 
 A hook sees the target host only: the name, the host name, the user, the port, the environment and the source.
-The user is the one that was typed (`user@host`), or the one saved for the host, or the one in `~/.ssh/config`.
+The user is the one that was typed (`user@host`), or the one that an ssh option before the host names (`-l user` or `-o User=user`, which is how the TUI passes it),
+or the one saved for the host, or the one in `~/.ssh/config`.
 It never sees the other hosts, the ssh arguments of the user, the rc that sx sends, or the history.
 
 ## Staying running
